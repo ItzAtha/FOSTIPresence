@@ -357,6 +357,8 @@ void registerMember() {
                 callbackData = "";
                 callbackDoc.clear();
                 callbackDoc["message"] = "Failed to deserialize data!";
+                callbackDoc["message_locale"] =
+                    "notification.member.description.on_register.decode_error";
                 callbackDoc["status"] = "DESERIALIZE_FAILED";
 
                 serializeJson(callbackDoc, callbackData);
@@ -433,6 +435,8 @@ void registerMember() {
                  cardUID.c_str());
 
         callbackDoc["message"] = message;
+        callbackDoc["message_locale"] =
+            "notification.member.description.on_register.success";
         callbackDoc["status"] = "REGISTER_CARD_SUCCESS";
     } else {
         Serial.println("Failed to write data to API database!");
@@ -442,6 +446,8 @@ void registerMember() {
                  cardUID.c_str());
 
         callbackDoc["message"] = message;
+        callbackDoc["message_locale"] =
+            "notification.member.description.on_register.failed";
         callbackDoc["status"] = "REGISTER_CARD_FAILED";
     }
 
@@ -607,6 +613,9 @@ void memberAttendance(String cardUID, PresenceOption option) {
                 callbackData = "";
                 callbackDoc.clear();
                 callbackDoc["message"] = "Failed to deserialize data!";
+                callbackDoc["message_locale"] =
+                    "notification.attendance.description.decode_"
+                    "error";
                 callbackDoc["status"] = "DESERIALIZE_FAILED";
 
                 serializeJson(callbackDoc, callbackData);
@@ -674,10 +683,12 @@ void memberAttendance(String cardUID, PresenceOption option) {
 
             snprintf(message, sizeof(message),
                      "Member with Card Id %s successfully to attend on active "
-                     "event.",
+                     "event!",
                      cardUID.c_str());
 
             callbackDoc["message"] = message;
+            callbackDoc["message_locale"] =
+                "notification.attendance.description.on_attend.success";
             callbackDoc["status"] = "MEMBER_SUCCESS_ATTENDANCE";
 
             JsonObject data = callbackDoc["data"].to<JsonObject>();
@@ -701,11 +712,16 @@ void memberAttendance(String cardUID, PresenceOption option) {
 
             snprintf(message, sizeof(message),
                      "Member with Card Id %s failed to attend on active "
-                     "event.",
+                     "event!",
                      cardUID.c_str());
 
             callbackDoc["message"] = message;
+            callbackDoc["message_locale"] =
+                "notification.attendance.description.on_attend.failed";
             callbackDoc["status"] = "MEMBER_FAILED_ATTENDANCE";
+
+            JsonObject data = callbackDoc["data"].to<JsonObject>();
+            data["cardId"] = cardUID;
 
             serializeJson(callbackDoc, callbackData);
             btManager.sendData(callbackData);
@@ -764,6 +780,9 @@ void manualAttendance() {
                 callbackData = "";
                 callbackDoc.clear();
                 callbackDoc["message"] = "Failed to deserialize data!";
+                callbackDoc["message_locale"] =
+                    "notification.attendance.description.decode_"
+                    "error";
                 callbackDoc["status"] = "DESERIALIZE_FAILED";
 
                 serializeJson(callbackDoc, callbackData);
@@ -824,6 +843,8 @@ void manualAttendance() {
                      nim.c_str());
 
             callbackDoc["message"] = message;
+            callbackDoc["message_locale"] =
+                "notification.attendance.description.on_manual.success";
             callbackDoc["status"] = "MEMBER_SUCCESS_MANUAL_ATTENDANCE";
 
             serializeJson(callbackDoc, callbackData);
@@ -838,6 +859,7 @@ void manualAttendance() {
                               (display.height() + 130) / 2);
             display.print("Success Log In!");
 
+            // TODO: Add show member data on OLED LCD when manual attendance is successful
             // showMemberData(memberId);
         } else {
             Serial.println("Failed to write data to API Server!");
@@ -848,6 +870,8 @@ void manualAttendance() {
                      nim.c_str());
 
             callbackDoc["message"] = message;
+            callbackDoc["message_locale"] =
+                "notification.attendance.description.on_manual.failed";
             callbackDoc["status"] = "MEMBER_FAILED_MANUAL_ATTENDANCE";
 
             serializeJson(callbackDoc, callbackData);
