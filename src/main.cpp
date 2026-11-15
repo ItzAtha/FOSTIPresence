@@ -317,6 +317,10 @@ void registerMember() {
     cardUID.trim();
     cardUID.toUpperCase();
 
+    // Stop reading the card
+    rfid.PICC_HaltA();
+    rfid.PCD_StopCrypto1();
+
     // Send a message to the Bluetooth device indicating that a card has been detected
     String callbackData;
     JsonDocument doc, callbackDoc;
@@ -372,10 +376,6 @@ void registerMember() {
             100)); // Wait for 100 milliseconds before checking again
     }
     // ==================================================================
-
-    // Stop reading the card
-    rfid.PICC_HaltA();
-    rfid.PCD_StopCrypto1();
 
     // If no data was received from the Bluetooth device within the timeout period, send a timeout message
     if (!dataReceived) {
@@ -1062,16 +1062,18 @@ void TaskSIMQuotaChecker(void *pvParameters) {
             ArrayList<String> quotaDetails = splitString(quotaReply, ' ');
 
             if (quotaDetails.size() > 17) {
-                String expiredDate = quotaDetails.get(10);
-                String expiredTime = quotaDetails.get(11) + ":00";
-                String expiredDateTime = expiredDate + " " + expiredTime;
+                String expiredDate = quotaDetails.get(5);
+                String expiredTime = quotaDetails.get(6);
+                expiredTime.remove(expiredTime.length() - 1); // Remove the last character (e.g., "W" or "D")
+
+                String expiredDateTime =
+                    expiredDate + " " + expiredTime + ":00";
                 String quotaLeft = quotaDetails.get(16);
 
-                String rawPrefix = quotaDetails.get(17);
-                String quotaPrefix =
-                    (rawPrefix.length() > 1)
-                        ? rawPrefix.substring(0, rawPrefix.length() - 1)
-                        : rawPrefix;
+                String quotaPrefix = quotaDetails.get(17);
+                quotaPrefix.remove(
+                    quotaPrefix.length() -
+                    1); // Remove the last character (e.g., "MB" or "GB")
 
                 String simQuotaLeft = quotaLeft + " " + quotaPrefix;
 
