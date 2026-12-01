@@ -801,12 +801,14 @@ void manualAttendance() {
         return;
 
     String status = doc["status"].as<String>();
+    String type = doc["manual_type"].as<String>();
     String nim = doc["data"]["nim"].as<String>();
 
     if (status == "MEMBER_NOT_YET_ATTENDANCE") {
         String memberId = doc["data"]["memberId"].as<String>();
         String cardUID = doc["data"]["cardUID"].as<String>();
         String name = doc["data"]["nama"].as<String>();
+        String attendanceMode = doc["data"]["attendance_mode"].as<String>();
 
         Serial.println("Member Id: " + memberId);
         Serial.println("Name: " + name);
@@ -815,6 +817,7 @@ void manualAttendance() {
         HashMap<String, String> attendanceData;
         attendanceData.put("nim", nim);
         attendanceData.put("nama", name);
+        attendanceData.put("role", attendanceMode);
 
         char message[128];
         String currentDate = getNetworkDate();
@@ -823,8 +826,8 @@ void manualAttendance() {
         if (modemMutex != NULL &&
             xSemaphoreTake(modemMutex, pdMS_TO_TICKS(20000)) == pdTRUE) {
             esp_task_wdt_reset();
-            isSuccess =
-                dbManager.createData("/api/log/izin", attendanceData.toJson());
+            isSuccess = dbManager.createData("/api/log/" + type,
+                                             attendanceData.toJson());
             esp_task_wdt_reset();
             xSemaphoreGive(modemMutex);
         }
@@ -1064,7 +1067,9 @@ void TaskSIMQuotaChecker(void *pvParameters) {
             if (quotaDetails.size() > 17) {
                 String expiredDate = quotaDetails.get(5);
                 String expiredTime = quotaDetails.get(6);
-                expiredTime.remove(expiredTime.length() - 1); // Remove the last character (e.g., "W" or "D")
+                expiredTime.remove(
+                    expiredTime.length() -
+                    1); // Remove the last character (e.g., "W" or "D")
 
                 String expiredDateTime =
                     expiredDate + " " + expiredTime + ":00";
