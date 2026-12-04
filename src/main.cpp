@@ -100,13 +100,14 @@ Preferences pref;
 #define DEBUG_MODE true
 
 // Enum for System Options
-enum MenuOption { MAIN_MENU, REGISTER, ATTENDANCE };
+enum MenuOption { MAIN_MENU, REGISTER, ATTENDANCE, RESCAN_CARD };
 enum PresenceOption { NONE, PARTICIPANT, COMMITTEE, BPHI, MANUAL };
 
 // ========================[ Task Handlers ]===========================
 TaskHandle_t mainTaskHandler = NULL;
 TaskHandle_t registerTaskHandler = NULL;
 TaskHandle_t attendanceTaskHandler = NULL;
+TaskHandle_t rescanCardTaskHandler = NULL;
 
 TaskHandle_t loadingTaskHandler = NULL;
 TaskHandle_t simQuotaCheckerTaskHandler = NULL;
@@ -125,6 +126,7 @@ void TaskMain(void *pvParameters);
 void TaskRegister(void *pvParameters);
 void TaskAttendance(void *pvParameters);
 void TaskLoadingBar(void *pvParameters);
+void TaskRescanMemberCard(void *pvParameters);
 void TaskSIMQuotaChecker(void *pvParameters);
 
 SemaphoreHandle_t modemMutex = NULL;
@@ -279,6 +281,8 @@ void setup() {
                             &registerTaskHandler, 1);
     xTaskCreatePinnedToCore(TaskAttendance, "Member Attendance", 10240, NULL, 1,
                             &attendanceTaskHandler, 1);
+    xTaskCreatePinnedToCore(TaskRescanMemberCard, "Rescan Member Card", 10240,
+                            NULL, 1, &rescanCardTaskHandler, 1);
 
     /**
     * @brief Create RTOS task for SIM quota checking.
@@ -897,6 +901,178 @@ void manualAttendance() {
     Serial.println();
 }
 
+void rescanMemberCard() {
+    HashMap<String, String> cardData;
+
+    // Check if a card is present and read its UID
+    if (!rfid.PICC_IsNewCardPresent() || !rfid.PICC_ReadCardSerial()) {
+        Serial.println("Waiting for a card...");
+        return;
+    }
+
+    Serial.println();
+    Serial.println("**Card Detected!**");
+
+    // Get the UID of the card
+    String cardUID = "";
+    for (byte i = 0; i < rfid.uid.size; i++) {
+        cardUID += rfid.uid.uidByte[i] < 0x10 ? " 0" : " ";
+        cardUID += String(rfid.uid.uidByte[i], HEX);
+    }
+    cardUID.trim();
+    cardUID.toUpperCase();
+
+    // Stop reading the card
+    rfid.PICC_HaltA();
+    rfid.PCD_StopCrypto1();
+
+    // Send a message to the Bluetooth device indicating that a card has been detected
+    String callbackData;
+    JsonDocument doc, callbackDoc;
+    callbackDoc["message"] = "New Member Card UID Detected!";
+    callbackDoc["status"] = "NEW_CARD_DETECTED";
+
+    JsonObject data = callbackDoc["data"].to<JsonObject>();
+    data["newCardId"] = cardUID;
+    serializeJson(callbackDoc, callbackData);
+    btManager.sendData(callbackData);
+
+    // ====[ Wait for data from the Bluetooth device with a timeout ]====
+    bool dataReceived = false;
+    const unsigned long TIMEOUT_MS = 15000;
+    unsigned long startTime = millis();
+
+    while (millis() - startTime < TIMEOUT_MS) {
+        esp_task_wdt_reset();
+
+        if (btManager.hasData()) {
+            String receivedData = btManager.receiveData();
+            Serial.println("Received Data: " + receivedData);
+
+            if (receivedData.equalsIgnoreCase("Cancel")) {
+                Serial.println("Rescan card canceled via Bluetooth.");
+                return;
+            }
+
+            DeserializationError deserializeError =
+                deserializeJson(doc, receivedData);
+
+            if (deserializeError != deserializeError.Ok) {
+                Serial.print("Deserialize data failed: ");
+                Serial.println(deserializeError.c_str());
+
+                callbackData = "";
+                callbackDoc.clear();
+                callbackDoc["message"] = "Failed to deserialize data!";
+                callbackDoc["message_locale"] =
+                    "notification.member.description.card.on_rescan.decode_"
+                    "error";
+                callbackDoc["status"] = "DESERIALIZE_FAILED";
+
+                serializeJson(callbackDoc, callbackData);
+                btManager.sendData(callbackData);
+                continue;
+            }
+            dataReceived = true;
+            break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(
+            100)); // Wait for 100 milliseconds before checking again
+    }
+    // ==================================================================
+
+    // If no data was received from the Bluetooth device within the timeout period, send a timeout message
+    if (!dataReceived) {
+        Serial.println("Timeout: No data received from Bluetooth!");
+
+        callbackData = "";
+        callbackDoc.clear();
+        callbackDoc["message"] = "Timeout: No data received!";
+        callbackDoc["status"] = "TIMEOUT_NO_DATA";
+
+        serializeJson(callbackDoc, callbackData);
+        btManager.sendData(callbackData);
+        return;
+    }
+
+    String status = doc["status"].as<String>();
+    if (status == "CARD_EQUALS") {
+        Serial.println("The new card UID is the same as the old card UID!");
+        return;
+    }
+
+    // Extract member data from the received JSON document
+    String memberId = doc["member_id"].as<String>();
+    String oldCardUID = doc["old_card_uid"].as<String>();
+
+    Serial.println("Member ID: " + memberId);
+    Serial.println("Old Card UID: " + oldCardUID);
+    Serial.println("New Card UID: " + cardUID);
+
+    cardData.put("uid", cardUID);
+
+    // ====[ Send the member data to the API database ]====
+    /**
+     * This section sends the collected member data to the API database.
+     * It uses the DatabaseManager to create a new entry in the database.
+     * The response from the API is processed to determine if the operation
+     * was successful or not, and appropriate messages are sent back via Bluetooth.
+     */
+    Serial.println("Write data to database...");
+
+    char message[128];
+    callbackData = "";
+    callbackDoc.clear();
+
+    bool isSuccess = false;
+    if (modemMutex != NULL &&
+        xSemaphoreTake(modemMutex, pdMS_TO_TICKS(20000)) == pdTRUE) {
+        esp_task_wdt_reset();
+        isSuccess =
+            dbManager.updateData("/api/mahasiswa", memberId, cardData.toJson());
+        esp_task_wdt_reset();
+        xSemaphoreGive(modemMutex);
+    }
+
+    if (isSuccess) {
+        Serial.println("Successfully updated data to API database!");
+
+        snprintf(message, sizeof(message),
+                 "Successfully updated member with New Card Id %s!",
+                 cardUID.c_str());
+
+        callbackDoc["message"] = message;
+        callbackDoc["message_locale"] =
+            "notification.member.description.on_rescan.success";
+        callbackDoc["status"] = "RESCAN_CARD_SUCCESS";
+
+        JsonObject data = callbackDoc["data"].to<JsonObject>();
+        data["newCardId"] = cardUID;
+        data["oldCardId"] = oldCardUID;
+    } else {
+        Serial.println("Failed to update data in API database!");
+
+        snprintf(message, sizeof(message),
+                 "Failed to update member with New Card Id %s!",
+                 cardUID.c_str());
+
+        callbackDoc["message"] = message;
+        callbackDoc["message_locale"] =
+            "notification.member.description.on_rescan.failed";
+        callbackDoc["status"] = "RESCAN_CARD_FAILED";
+
+        JsonObject data = callbackDoc["data"].to<JsonObject>();
+        data["oldCardId"] = oldCardUID;
+    }
+
+    serializeJson(callbackDoc, callbackData);
+    btManager.sendData(callbackData);
+    // ====================================================
+
+    vTaskDelay(pdMS_TO_TICKS(500));
+    Serial.println();
+}
+
 /**
  * @brief Fetch the UID of the card.
  * This function checks if a card is present and reads its UID.
@@ -1183,6 +1359,26 @@ void TaskMain(void *pvParameters) {
 
                 showMenu();
                 break;
+            case 3:
+                Serial.println("Opening rescan member card...");
+                menuOption = MenuOption::RESCAN_CARD;
+
+                if (rescanCardTaskHandler != NULL) {
+                    xTaskNotifyGive(
+                        rescanCardTaskHandler); // Notify the rescan card task to start
+                }
+
+                esp_task_wdt_delete(NULL);
+
+                ulTaskNotifyTake(
+                    pdTRUE,
+                    portMAX_DELAY); // Wait for the rescan card task to complete
+
+                esp_task_wdt_add(NULL);
+                esp_task_wdt_reset();
+
+                showMenu();
+                break;
             default:
                 Serial.println("Invalid menu option!");
             }
@@ -1333,6 +1529,41 @@ void TaskAttendance(void *pvParameters) {
                     promptDrawn = true;
                 }
             }
+            vTaskDelay(pdMS_TO_TICKS(500));
+        }
+
+        esp_task_wdt_delete(NULL);
+
+        menuOption = MenuOption::MAIN_MENU;
+        if (mainTaskHandler != NULL) {
+            xTaskNotifyGive(mainTaskHandler);
+        }
+    }
+}
+
+void TaskRescanMemberCard(void *pvParameters) {
+    (void)pvParameters;
+
+    for (;;) {
+        ulTaskNotifyTake(pdTRUE,
+                         portMAX_DELAY); // Wait for notification to start
+        esp_task_wdt_add(NULL);
+
+        Serial.println("[Rescan Card Task] Active");
+
+        while (menuOption == MenuOption::RESCAN_CARD) {
+            esp_task_wdt_reset();
+
+            if (btManager.hasData()) {
+                String receivedData = btManager.receiveData();
+                if (receivedData.equalsIgnoreCase("Cancel")) {
+                    Serial.println(
+                        "Rescan card canceled. Returning to main menu...");
+                    break;
+                }
+            }
+
+            rescanMemberCard();
             vTaskDelay(pdMS_TO_TICKS(500));
         }
 
