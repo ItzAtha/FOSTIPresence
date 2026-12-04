@@ -743,7 +743,7 @@ void memberAttendance(String cardUID, PresenceOption option) {
         Serial.println(doc["message"].as<String>());
     }
 
-    vTaskDelay(pdMS_TO_TICKS(5000));
+    vTaskDelay(pdMS_TO_TICKS(2500));
     Serial.println();
 }
 
