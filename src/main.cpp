@@ -336,29 +336,8 @@ void setup() {
  * It reads the UID from the RFID card, receives member data via
  * Bluetooth, and saves the data to the API database.
  */
-void registerMember() {
+void registerMember(String cardUID) {
     HashMap<String, String> memberData;
-
-    // Check if a card is present and read its UID
-    if (!rfid.PICC_IsNewCardPresent() || !rfid.PICC_ReadCardSerial()) {
-        log_i("Waiting for a card...");
-        return;
-    }
-
-    log_i("Member Card Detected! Ready to register new member data.");
-
-    // Get the UID of the card
-    String cardUID = "";
-    for (byte i = 0; i < rfid.uid.size; i++) {
-        cardUID += rfid.uid.uidByte[i] < 0x10 ? " 0" : " ";
-        cardUID += String(rfid.uid.uidByte[i], HEX);
-    }
-    cardUID.trim();
-    cardUID.toUpperCase();
-
-    // Stop reading the card
-    rfid.PICC_HaltA();
-    rfid.PCD_StopCrypto1();
 
     // Send a message to the Bluetooth device indicating that a card has been detected
     String callbackData;
@@ -1443,7 +1422,31 @@ void TaskRegister(void *pvParameters) {
                 }
             }
 
-            registerMember();
+            String *uid = getCardUID(); // Get the UID of the card
+
+            // Check if the member UID card is valid
+            if (uid != nullptr) {
+                log_i(
+                    "Member Card Detected! Ready to register new member data.");
+                    
+                String cardUID = *uid;
+                registerMember(cardUID);
+
+                delete uid;
+                uid = nullptr;
+                promptDrawn = false;
+            } else if (!promptDrawn) {
+                log_i("Please put member id card into RFID Reader...");
+
+                display.fillScreen(TFT_BLACK);
+                display.pushImage(90, 20, idCardIconWidth, idCardIconHeight,
+                                  idCardIcon);
+                display.setCursor((display.width() - 180) / 2,
+                                  (display.height() + 130) / 2);
+                display.print("Tap Your ID Card!");
+
+                promptDrawn = true;
+            }
             vTaskDelay(pdMS_TO_TICKS(500));
         }
 
