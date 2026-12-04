@@ -364,8 +364,6 @@ void registerMember(String cardUID) {
 
             if (receivedData.equalsIgnoreCase("Cancel")) {
                 log_i("Registration canceled via Bluetooth.");
-                rfid.PICC_HaltA();
-                rfid.PCD_StopCrypto1();
                 return;
             }
 
