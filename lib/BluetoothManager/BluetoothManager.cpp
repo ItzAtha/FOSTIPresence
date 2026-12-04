@@ -8,7 +8,7 @@ class BTServerCallbacks : public NimBLEServerCallbacks {
     BTServerCallbacks(BluetoothManager *manager) : btManager(manager) {}
 
     void onConnect(NimBLEServer *pServer, NimBLEConnInfo &connInfo) override {
-        Serial.println("Client connected");
+        log_i("Client connected");
 
         if (btManager->onConnectCallback) {
             btManager->onConnectCallback();
@@ -17,7 +17,7 @@ class BTServerCallbacks : public NimBLEServerCallbacks {
 
     void onDisconnect(NimBLEServer *pServer, NimBLEConnInfo &connInfo,
                       int reason) override {
-        Serial.println("Client disconnected");
+        log_i("Client disconnected");
 
         if (btManager->onDisconnectCallback) {
             btManager->onDisconnectCallback();
@@ -37,8 +37,7 @@ class BTCharCallbacks : public NimBLECharacteristicCallbacks {
         std::string value = pCharacteristic->getValue();
         std::lock_guard<std::mutex> lock(btManager->dataMutex);
 
-        Serial.print("Received data: ");
-        Serial.println(value.c_str());
+        log_d("Received data: %s", value.c_str());
         btManager->dataQueue.push(String(value.c_str()));
     }
 };
@@ -55,8 +54,7 @@ class SystemBTCharCallbacks : public NimBLECharacteristicCallbacks {
         std::string value = pCharacteristic->getValue();
         std::lock_guard<std::mutex> lock(btManager->systemDataMutex);
 
-        Serial.print("Received system data: ");
-        Serial.println(value.c_str());
+        log_d("Received system data: %s", value.c_str());
         btManager->systemDataQueue.push(String(value.c_str()));
     }
 };
@@ -64,7 +62,7 @@ class SystemBTCharCallbacks : public NimBLECharacteristicCallbacks {
 BluetoothManager::BluetoothManager() {}
 
 void BluetoothManager::begin(String deviceName) {
-    Serial.println("Initializing Bluetooth module...");
+    log_i("Initializing Bluetooth Module...");
     NimBLEDevice::init(deviceName.c_str());
     NimBLEDevice::setPower(ESP_PWR_LVL_P9);
     NimBLEDevice::setMTU(517);
@@ -107,9 +105,11 @@ void BluetoothManager::begin(String deviceName) {
     pAdvertising->setScanResponseData(scanResponseData);
 
     if (pAdvertising->start()) {
-        Serial.println("Advertising started successfully.");
+        log_i("Advertising started successfully.");
+        log_i("Bluetooth Module initialized!");
     } else {
-        Serial.println("Failed to start advertising.");
+        log_e("Failed to start advertising.");
+        log_e("Bluetooth Module initialization failed!");
     }
 }
 
@@ -117,14 +117,13 @@ void BluetoothManager::sendData(const String &data) {
     if (pCharSender) {
         pCharSender->setValue((const uint8_t *)data.c_str(), data.length());
         if (pCharSender->notify()) {
-            Serial.println("Notification sent successfully.");
-            Serial.print("Sent data: ");
-            Serial.println(data);
+            log_i("Notification sent successfully.");
+            log_d("Sent data: %s", data.c_str());
         } else {
-            Serial.println("Error: Failed to send notification.");
+            log_e("Error: Failed to send notification.");
         }
     } else {
-        Serial.println("Error: Data characteristic not initialized.");
+        log_e("Error: Data characteristic not initialized.");
     }
 }
 
@@ -133,14 +132,13 @@ void BluetoothManager::systemSendData(const String &data) {
         pCharSystemSender->setValue((const uint8_t *)data.c_str(),
                                     data.length());
         if (pCharSystemSender->notify()) {
-            Serial.println("System notification sent successfully.");
-            Serial.print("Sent system data: ");
-            Serial.println(data);
+            log_i("System notification sent successfully.");
+            log_d("Sent system data: %s", data.c_str());
         } else {
-            Serial.println("Error: Failed to send system notification.");
+            log_e("Error: Failed to send system notification.");
         }
     } else {
-        Serial.println("Error: System data characteristic not initialized.");
+        log_e("Error: System data characteristic not initialized.");
     }
 }
 

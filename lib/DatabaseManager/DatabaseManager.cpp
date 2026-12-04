@@ -7,7 +7,7 @@ bool DatabaseManager::createData(String endpoint, JsonDocument jsonData) {
     String urlString = url + endpoint;
 
     if (!configureRequest(urlString)) {
-        Serial.println("ERROR: Failed to configure HTTPS request.");
+        log_e("ERROR: Failed to configure HTTPS request.");
         return false;
     }
 
@@ -19,19 +19,13 @@ bool DatabaseManager::createData(String endpoint, JsonDocument jsonData) {
         response = modemManager.getModem().https_body();
 
         if (responseCode != HTTP_CREATED && responseCode != HTTP_OK) {
-            Serial.print("Error on HTTP POST request: (");
-            Serial.print(responseCode);
-            Serial.print(") ");
-            Serial.println(response);
+            log_e("Error on HTTP POST request: (%d) %s", responseCode, response.c_str());
             modemManager.getModem().https_end();
             return false;
         }
     } else {
         response = modemManager.getModem().https_body();
-        Serial.print("Error on HTTP POST request: (");
-        Serial.print(responseCode);
-        Serial.print(") ");
-        Serial.println(response);
+        log_e("Error on HTTP POST request: (%d) %s", responseCode, response.c_str());
         modemManager.getModem().https_end();
         return false;
     }
@@ -45,7 +39,7 @@ bool DatabaseManager::updateData(String endpoint, String uid,
     String urlString = url + endpoint + '/' + uid;
 
     if (!configureRequest(urlString)) {
-        Serial.println("ERROR: Failed to configure HTTPS request.");
+        log_e("ERROR: Failed to configure HTTPS request.");
         return false;
     }
 
@@ -57,19 +51,13 @@ bool DatabaseManager::updateData(String endpoint, String uid,
         response = modemManager.getModem().https_body();
 
         if (responseCode != HTTP_CREATED && responseCode != HTTP_OK) {
-            Serial.print("Error on HTTP PUT request: (");
-            Serial.print(responseCode);
-            Serial.print(") ");
-            Serial.println(response);
+            log_e("Error on HTTP PUT request: (%d) %s", responseCode, response.c_str());
             modemManager.getModem().https_end();
             return false;
         }
     } else {
         response = modemManager.getModem().https_body();
-        Serial.print("Error on HTTP PUT request: (");
-        Serial.print(responseCode);
-        Serial.print(") ");
-        Serial.println(response);
+        log_e("Error on HTTP PUT request: (%d) %s", responseCode, response.c_str());
         modemManager.getModem().https_end();
         return false;
     }
@@ -82,7 +70,7 @@ bool DatabaseManager::deleteData(String endpoint, String uid) {
     String urlString = url + endpoint + '/' + uid;
 
     if (!configureRequest(urlString)) {
-        Serial.println("ERROR: Failed to configure HTTPS request.");
+        log_e("ERROR: Failed to configure HTTPS request.");
         return false;
     }
 
@@ -91,19 +79,13 @@ bool DatabaseManager::deleteData(String endpoint, String uid) {
         response = modemManager.getModem().https_body();
 
         if (responseCode != HTTP_CREATED && responseCode != HTTP_OK) {
-            Serial.print("Error on HTTP DELETE request: (");
-            Serial.print(responseCode);
-            Serial.print(") ");
-            Serial.println(response);
+            log_e("Error on HTTP DELETE request: (%d) %s", responseCode, response.c_str());
             modemManager.getModem().https_end();
             return false;
         }
     } else {
         response = modemManager.getModem().https_body();
-        Serial.print("Error on HTTP DELETE request: (");
-        Serial.print(responseCode);
-        Serial.print(") ");
-        Serial.println(response);
+        log_e("Error on HTTP DELETE request: (%d) %s", responseCode, response.c_str());
         modemManager.getModem().https_end();
         return false;
     }
@@ -119,7 +101,7 @@ DatabaseManager::readData(String endpoint, String uid,
     String urlString = url + endpoint + '/' + uid;
 
     if (!configureRequest(urlString)) {
-        Serial.println("ERROR: Failed to configure HTTPS request.");
+        log_e("ERROR: Failed to configure HTTPS request.");
         return data;
     }
 
@@ -130,10 +112,7 @@ DatabaseManager::readData(String endpoint, String uid,
         response = modemManager.getModem().https_body();
 
         if (responseCode != HTTP_CREATED && responseCode != HTTP_OK) {
-            Serial.print("Error on HTTP GET request: (");
-            Serial.print(responseCode);
-            Serial.print(") ");
-            Serial.println(response);
+            log_e("Error on HTTP GET request: (%d) %s", responseCode, response.c_str());
             modemManager.getModem().https_end();
         } else {
             JsonDocument doc, filter;
@@ -146,8 +125,7 @@ DatabaseManager::readData(String endpoint, String uid,
                 doc, response, DeserializationOption::Filter(filter));
 
             if (deserializeError) {
-                Serial.print("Deserialize Json failed: ");
-                Serial.println(deserializeError.c_str());
+                log_e("Deserialize Json failed: %s", deserializeError.c_str());
 
                 modemManager.getModem().https_end();
                 return data;
@@ -163,10 +141,7 @@ DatabaseManager::readData(String endpoint, String uid,
         }
     } else {
         response = modemManager.getModem().https_body();
-        Serial.print("Error on HTTP GET request: (");
-        Serial.print(responseCode);
-        Serial.print(") ");
-        Serial.println(response);
+        log_e("Error on HTTP GET request: (%d) %s", responseCode, response.c_str());
         modemManager.getModem().https_end();
     }
 
@@ -176,18 +151,18 @@ DatabaseManager::readData(String endpoint, String uid,
 
 bool DatabaseManager::configureRequest(const String &requestUrl) {
     if (!modemManager.ensureReady()) {
-        Serial.println("ERROR: Modem is not ready for communication.");
+        log_e("ERROR: Modem is not ready for communication.");
         return false;
     }
 
     if (!modemManager.getModem().https_begin()) {
-        Serial.println("ERROR: HTTPS initialization failed.");
+        log_e("ERROR: HTTPS initialization failed.");
         return false;
     }
 
     if (!modemManager.getModem().https_set_url(
             requestUrl, modemManager.getSSLVersion(), true)) {
-        Serial.println("ERROR: Failed to configure HTTPS URL.");
+        log_e("ERROR: Failed to configure HTTPS URL.");
         modemManager.getModem().https_end();
         return false;
     }

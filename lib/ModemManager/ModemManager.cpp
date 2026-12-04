@@ -4,29 +4,24 @@ ModemManager::ModemManager(TinyGsm &modem) : modem(modem) {}
 
 bool ModemManager::begin(char *apn, ServerSSLVersion sslVersion,
                          String userAgent, uint32_t timeout) {
-    Serial.println("Waiting for modem boot...");
+    log_i("Waiting for modem boot...");
     delay(1000);
 
     if (!waitForModem(timeout)) {
-        Serial.println("Modem initialization failed.");
+        log_e("Modem initialization failed.");
         return false;
     }
 
-    Serial.println();
-    Serial.println("Initializing modem...");
+    log_i("Initializing modem...");
 
     if (!modem.init()) {
-        Serial.println("ERROR: modem.init() failed.");
+        log_e("ERROR: modem.init() failed.");
         return false;
     }
 
-    Serial.println("Modem initialized.");
+    log_i("Modem initialized.");
+    log_i("Configuring modem settings...");
 
-    Serial.print("Modem: ");
-    Serial.println(modem.getModemName());
-
-    Serial.println();
-    Serial.println("Configuring modem settings...");
     modem.setBaud(115200);
     modem.sendAT(GF("&W"));
     modem.waitResponse(1000L);
@@ -39,65 +34,61 @@ bool ModemManager::begin(char *apn, ServerSSLVersion sslVersion,
     modem.sendAT(GF("+CSCLK=0"));
     modem.waitResponse(1000L);
 
+    log_i("Modem settings configured.");
+
     if (!waitForSim(timeout)) {
-        Serial.println("ERROR: No SIM card ready.");
+        log_e("ERROR: No SIM card ready.");
         return false;
     }
 
-    Serial.println();
-    Serial.println("Waiting for cellular network...");
+    log_i("Waiting for cellular network...");
 
     if (!modem.waitForNetwork(120000L)) {
-        Serial.println("ERROR: Network registration failed.");
+        log_e("ERROR: Network registration failed.");
         return false;
     }
 
-    Serial.println("Network registered.");
+    log_i("Network registered.");
 
     int signal = modem.getSignalQuality();
-    Serial.print("Signal quality: ");
-    Serial.println(signal);
-
-    Serial.println();
-    Serial.println("Connecting to cellular data...");
+    log_i("Signal quality: %d", signal);
+    log_i("Connecting to cellular data...");
 
     if (!modem.gprsConnect(apn)) {
-        Serial.println("ERROR: GPRS connection failed.");
+        log_e("ERROR: GPRS connection failed.");
         return false;
     }
 
-    Serial.println("Cellular data connected.");
-
-    Serial.print("IP address: ");
-    Serial.println(modem.localIP());
+    log_i("Cellular data connected.");
+    log_i("IP address: %s", modem.localIP().toString().c_str());
 
     this->apn = apn;
     this->sslVersion = sslVersion;
     modem.https_set_user_agent(userAgent);
-    Serial.println("Modem configured successfully.");
+    log_i("Modem configured successfully.");
     return true;
 }
 
 bool ModemManager::end() {
-    Serial.println("Ending HTTPS session...");
+    log_i("Ending HTTPS session...");
 
     modem.https_end();
 
-    Serial.println("HTTPS session ended.");
-    Serial.println("Disconnecting from cellular data...");
+    log_i("HTTPS session ended.");
+    log_i("Disconnecting from cellular data...");
 
     if (!modem.gprsDisconnect()) {
-        Serial.println("ERROR: Failed to disconnect from GPRS.");
+        log_e("ERROR: Failed to disconnect from GPRS.");
         return false;
     }
 
-    Serial.println("Cellular data disconnected.");
+    log_i("Cellular data disconnected.");
     return true;
 }
 
 bool ModemManager::ensureReady() {
     if (!modem.isGprsConnected()) {
-        Serial.println("GPRS disconnected. Reconnecting before request...");
+        log_i("GPRS disconnected. Reconnecting before request...");
         if (!reconnectModem(30000, 5)) {
             return false;
         }
@@ -110,39 +101,36 @@ bool ModemManager::ensureReady() {
 }
 
 bool ModemManager::waitForModem(uint32_t timeout) {
-    Serial.println();
-    Serial.println("Waiting for modem...");
-
+    log_i("Waiting for modem...");
     uint32_t start = millis();
 
     while (millis() - start < timeout) {
         delay(500);
 
         if (modem.testAT(3000)) {
-            Serial.println("Modem responded to AT.");
+            log_i("Modem responded to AT.");
             return true;
         }
 
-        Serial.println("Waiting for modem AT response...");
+        log_i("Waiting for modem AT response...");
     }
 
-    Serial.println("ERROR: Modem did not respond within timeout.");
+    log_e("ERROR: Modem did not respond within timeout.");
     return false;
 }
 
 bool ModemManager::waitForSim(uint32_t timeout) {
-    Serial.println();
-    Serial.println("Checking SIM card...");
+    log_i("Checking SIM card...");
 
     uint32_t start = millis();
 
     while (millis() - start < timeout) {
         if (modem.getSimStatus() == SIM_READY) {
-            Serial.println("SIM Card ready!");
+            log_i("SIM Card ready!");
             return true;
         }
 
-        Serial.println("SIM not ready / not detected. Retrying...");
+        log_w("SIM not ready / not detected. Retrying...");
 
         modem.sendAT(GF("+CFUN=0"));
         modem.waitResponse(3000L);
@@ -153,50 +141,48 @@ bool ModemManager::waitForSim(uint32_t timeout) {
         delay(2000);
     }
 
-    Serial.println("ERROR: SIM card detection timed out.");
+    log_e("ERROR: SIM card detection timed out.");
     return false;
 }
 
 bool ModemManager::reconnectModem(uint32_t timeout, int retryCount) {
 
     if (!modem.isNetworkConnected()) {
-        Serial.println("Modem is not connected to the network. Attempting to "
-                       "reconnect...");
+        log_i("Modem is not connected to the network. Attempting to "
+              "reconnect...");
         if (!modem.waitForNetwork(timeout)) {
-            Serial.println("ERROR: Network registration failed.");
+            log_e("ERROR: Network registration failed.");
             return false;
         }
 
-        Serial.println("Network re-registered.");
+        log_i("Network re-registered.");
     }
 
     for (uint8_t attempt = 1; attempt <= retryCount; attempt++) {
-        Serial.printf("[Cellular] GPRS connect attempt %d/%d...\n", attempt,
-                      retryCount);
+        log_i("[Cellular] GPRS connect attempt %d/%d...", attempt, retryCount);
 
         modem.gprsDisconnect();
         delay(1000);
 
         if (modem.gprsConnect(apn)) {
-            Serial.println("[Cellular] GPRS reconnected successfully.");
-            Serial.print("[Cellular] New IP: ");
-            Serial.println(modem.localIP());
+            log_i("[Cellular] GPRS reconnected successfully.");
+            log_i("[Cellular] New IP: %s", modem.localIP().toString().c_str());
             return true;
         }
 
         delay(2000);
     }
 
-    Serial.println("[Cellular] GPRS failed. Soft-resetting modem stack...");
+    log_e("[Cellular] GPRS failed. Soft-resetting modem stack...");
     modem.init();
     modem.waitForNetwork(60000L);
 
     if (modem.gprsConnect(apn)) {
-        Serial.println("[Cellular] Recovered after modem reinit.");
+        log_i("[Cellular] Recovered after modem reinit.");
         return true;
     }
 
-    Serial.println("[Cellular] FATAL: Could not restore data connection.");
+    log_e("[Cellular] FATAL: Could not restore data connection.");
     return false;
 }
 
@@ -210,20 +196,20 @@ bool ModemManager::checkQuota(const char *shortcode, const char *keyword,
 
     modem.sendAT(GF("+CMGF=1"));
     if (modem.waitResponse(2000L) != 1) {
-        Serial.println("Failed to set SMS text mode.");
+        log_e("Failed to set SMS text mode.");
         return false;
     }
 
     modem.sendAT(GF("+CMGD=1,4"));
     modem.waitResponse(5000L);
 
-    Serial.printf("Requesting quota info from %s: %s...\n", shortcode, keyword);
+    log_i("Requesting quota info from %s: %s...", shortcode, keyword);
     if (!modem.sendSMS(shortcode, keyword)) {
-        Serial.println("Failed to send inquiry SMS.");
+        log_e("Failed to send inquiry SMS.");
         return false;
     }
 
-    Serial.println("Waiting for carrier SMS response...");
+    log_i("Waiting for carrier SMS response...");
     uint32_t start = millis();
     bool messageFound = false;
 
@@ -242,8 +228,7 @@ bool ModemManager::checkQuota(const char *shortcode, const char *keyword,
 
             if (body.length() > 0) {
                 reply = body;
-                Serial.printf("\n[SMS Received from %s]:\n%s\n\n", shortcode,
-                              reply.c_str());
+                log_i("[SMS Received from %s]: %s", shortcode, reply.c_str());
                 messageFound = true;
                 break;
             }
@@ -258,7 +243,7 @@ bool ModemManager::checkQuota(const char *shortcode, const char *keyword,
 
 bool ModemManager::isModemConnected() {
     if (!modem.isGprsConnected()) {
-        Serial.println("ERROR: Modem is not connected to GPRS.");
+        log_e("ERROR: Modem is not connected to GPRS.");
         return false;
     }
     return true;

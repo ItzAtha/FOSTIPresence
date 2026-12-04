@@ -97,8 +97,6 @@ Preferences pref;
 #include <atomic>
 #include <esp_task_wdt.h>
 
-#define DEBUG_MODE true
-
 // Enum for System Options
 enum MenuOption { MAIN_MENU, REGISTER, ATTENDANCE, RESCAN_CARD };
 enum PresenceOption { NONE, PARTICIPANT, COMMITTEE, BPHI, MANUAL };
@@ -209,19 +207,39 @@ String getNetworkDate() {
  * and starts the main tasks.
  */
 void setup() {
+    log_i("###################################");
+    log_i("#                                 #");
+    log_i("#  ESP32 Attendance System Setup  #");
+    log_i("#                                 #");
+    log_i("###################################");
+    log_i();
+
+    log_i("Initializing Serial...");
+
     // Initialize Serial for debugging
     Serial.begin(115200);
-
     SerialAT.setRxBufferSize(2048);
-    SerialAT.begin(MODEM_BAUD, SERIAL_8N1, MODEM_RX, MODEM_TX);
 
+    log_i("Serial initialized!");
+    log_i("Initializing Serial for SIMCOM A7670E Modem and Bluetooth...");
+
+    SerialAT.begin(MODEM_BAUD, SERIAL_8N1, MODEM_RX, MODEM_TX);
     SerialBT.begin(BLUETOOTH_BAUD, SERIAL_8N1, BLUETOOTH_RX, BLUETOOTH_TX);
 
+    log_i("Serial for SIMCOM A7670E Modem and Bluetooth initialized!");
+    log_i("Initializing Watchdog Timer...");
+
     esp_task_wdt_init(30, true);
+
+    log_i("Watchdog Timer initialized!");
+    log_i("Initializing SPI for RFID Reader...");
 
     // Initialize SPI for RFID Reader
     SPI.begin(18, 19, 23, SS_PIN);
     rfid.PCD_Init();
+
+    log_i("SPI for RFID Reader initialized!");
+    log_i("Initializing OLED Display...");
 
     display.init();
     display.setRotation(1);
@@ -232,42 +250,48 @@ void setup() {
 
     display.pushImage(40, 25, appIconWidth, appIconHeight, appIcon);
     display.pushImage(185, 25, fostiLogoWidth, fostiLogoHeight, fostiLogo);
-    delay(2000);
+
+    log_i("OLED Display initialized!");
+    log_i("Initializing Loading Bar...");
 
     stopLoading.store(false);
     xTaskCreate(TaskLoadingBar, "Loading Bar", 4096, NULL, 1,
                 &loadingTaskHandler);
 
+    log_i("Loading Bar initialized!");
+
     // Initialize Bluetooth Manager
     btManager.begin("ESP32-PRESENCE");
 
+    log_i("Initializing and connecting to SIMCOM A7670E Modem...");
+
     // Connect to SIMCOM A7670E Modem
-    Serial.println("Connecting to SIMCOM A7670E Modem...");
     if (modemManager.begin(APN, TINYGSM_SSL_TLS1_2, "ESP32-PRESENCE", 60000)) {
-        Serial.println("SIMCOM A7670E Modem connected!");
+        log_i("SIMCOM A7670E Modem initialized and connected!");
     } else {
-        Serial.println("Failed to connect to SIMCOM A7670E Modem!");
+        log_e("Failed to initialize and connect to SIMCOM A7670E Modem!");
         while (1)
             vTaskDelay(pdMS_TO_TICKS(1000)); // Don't proceed, loop forever
     }
-    Serial.println();
     delay(500);
+
+    log_i("Initializing and connecting to Preferences Database...");
 
     // Connect to Preferences Database
-    Serial.println("Connecting to Preferences Database...");
     if (pref.begin("presensiIDCard", false)) {
-        Serial.println("Preferences Database connected!");
+        log_i("Preferences Database initialized and connected!");
     } else {
-        Serial.println("Failed to connect to Preferences Database!");
+        log_e("Failed to initialize and connect to Preferences Database!");
         while (1)
             vTaskDelay(pdMS_TO_TICKS(1000)); // Don't proceed, loop forever
     }
-    delay(500);
 
     stopLoading.store(true);
-    delay(600);
+    delay(500);
 
     display.fillScreen(TFT_BLACK);
+
+    log_i("Creating RTOS tasks for system scheduling...");
 
     modemMutex = xSemaphoreCreateMutex();
 
@@ -275,12 +299,19 @@ void setup() {
      * @brief Create RTOS tasks for the main menu, register data, and member attendance.
      * Each task is pinned to a specific core of the ESP32 for better performance.
      */
+    log_i("Creating RTOS tasks for main menu...");
     xTaskCreatePinnedToCore(TaskMain, "Main Menu", 10240, NULL, 1,
                             &mainTaskHandler, 1);
+
+    log_i("Creating RTOS tasks for register data...");
     xTaskCreatePinnedToCore(TaskRegister, "Register Data", 10240, NULL, 1,
                             &registerTaskHandler, 1);
+
+    log_i("Creating RTOS tasks for member attendance...");
     xTaskCreatePinnedToCore(TaskAttendance, "Member Attendance", 10240, NULL, 1,
                             &attendanceTaskHandler, 1);
+
+    log_i("Creating RTOS tasks for rescan member card...");
     xTaskCreatePinnedToCore(TaskRescanMemberCard, "Rescan Member Card", 10240,
                             NULL, 1, &rescanCardTaskHandler, 1);
 
@@ -289,8 +320,13 @@ void setup() {
     * This task periodically checks the SIM card's quota and sends
     * the details to the Attendance Management app via Bluetooth.
     */
+    log_i("Creating RTOS tasks for SIM quota checking...");
     xTaskCreatePinnedToCore(TaskSIMQuotaChecker, "SIM Quota Checker", 8192,
                             NULL, 1, &simQuotaCheckerTaskHandler, 1);
+
+    log_i("All RTOS tasks created successfully!");
+    log_i("Setup completed! System is ready for operation.");
+    log_i();
 }
 
 // TODO: Add register member to OLED LCD and add loading animation when registering member data to Database
@@ -305,12 +341,11 @@ void registerMember() {
 
     // Check if a card is present and read its UID
     if (!rfid.PICC_IsNewCardPresent() || !rfid.PICC_ReadCardSerial()) {
-        Serial.println("Waiting for a card...");
+        log_i("Waiting for a card...");
         return;
     }
 
-    Serial.println();
-    Serial.println("**Card Detected!**");
+    log_i("Member Card Detected! Ready to register new member data.");
 
     // Get the UID of the card
     String cardUID = "";
@@ -346,10 +381,10 @@ void registerMember() {
 
         if (btManager.hasData()) {
             String receivedData = btManager.receiveData();
-            Serial.println("Received Data: " + receivedData);
+            log_d("Received Data: %s", receivedData.c_str());
 
             if (receivedData.equalsIgnoreCase("Cancel")) {
-                Serial.println("Registration canceled via Bluetooth.");
+                log_i("Registration canceled via Bluetooth.");
                 rfid.PICC_HaltA();
                 rfid.PCD_StopCrypto1();
                 return;
@@ -359,7 +394,7 @@ void registerMember() {
                 deserializeJson(doc, receivedData);
 
             if (deserializeError != deserializeError.Ok) {
-                Serial.print("Deserialize data failed: ");
+                log_e("Deserialize data failed: %s", deserializeError.c_str());
                 Serial.println(deserializeError.c_str());
 
                 callbackData = "";
@@ -383,7 +418,7 @@ void registerMember() {
 
     // If no data was received from the Bluetooth device within the timeout period, send a timeout message
     if (!dataReceived) {
-        Serial.println("Timeout: No data received from Bluetooth!");
+        log_w("Timeout: No data received from Bluetooth!");
 
         callbackData = "";
         callbackDoc.clear();
@@ -416,7 +451,7 @@ void registerMember() {
      * The response from the API is processed to determine if the operation
      * was successful or not, and appropriate messages are sent back via Bluetooth.
      */
-    Serial.println("Write data to database...");
+    log_i("Write data to database...");
 
     char message[128];
     callbackData = "";
@@ -432,7 +467,7 @@ void registerMember() {
     }
 
     if (isSuccess) {
-        Serial.println("Successfully wrote data to API database!");
+        log_i("Successfully wrote data to API database!");
 
         snprintf(message, sizeof(message),
                  "Successfully register new member with Card Id %s!",
@@ -443,7 +478,7 @@ void registerMember() {
             "notification.member.description.on_register.success";
         callbackDoc["status"] = "REGISTER_CARD_SUCCESS";
     } else {
-        Serial.println("Failed to write data to API database!");
+        log_e("Failed to write data to API database!");
 
         snprintf(message, sizeof(message),
                  "Failed register new member with Card Id %s!",
@@ -460,7 +495,7 @@ void registerMember() {
     // ====================================================
 
     vTaskDelay(pdMS_TO_TICKS(500));
-    Serial.println();
+    log_i("Registration process completed.");
 }
 
 /**
@@ -491,17 +526,17 @@ void showMemberData(String memberUID, bool showOnLED = true) {
         memberData = dbManager.readData("/api/mahasiswa", memberUID, column);
         xSemaphoreGive(modemMutex);
     } else {
-        Serial.println("[Modem] Busy, could not read member data.");
+        log_w("[Modem] Busy, could not read member data.");
         return;
     }
 
     // Print member data to Serial Monitor
-    Serial.println("=========] Member Data [=========");
+    log_d("=========] Member Data [=========");
     memberData.foreach ([](const String &colName, const String &colValue) {
-        Serial.println(colName + ": " + colValue);
+        log_d("%s: %s", colName.c_str(), colValue.c_str());
         SerialBT.println(colName + ": " + colValue);
     });
-    Serial.println("=================================");
+    log_d("=================================");
 
     // Print member data to OLED display
     // If showOnLED is true, display the member data on the OLED
@@ -582,9 +617,6 @@ void showAttendanceMenu() {
  * @param option The type of attendance (BPHI, Committee, or Participant).
  */
 void memberAttendance(String cardUID, PresenceOption option) {
-    Serial.println("Fetching Member Id to database...");
-    vTaskDelay(pdMS_TO_TICKS(100));
-
     String callbackData;
     JsonDocument doc, callbackDoc;
     callbackDoc["message"] = "Member Card Id Detected!";
@@ -605,14 +637,13 @@ void memberAttendance(String cardUID, PresenceOption option) {
 
         if (btManager.hasData()) {
             String receivedData = btManager.receiveData();
-            Serial.println("Received Data: " + receivedData);
+            log_d("Received Data: %s", receivedData.c_str());
 
             DeserializationError deserializeError =
                 deserializeJson(doc, receivedData);
 
             if (deserializeError != deserializeError.Ok) {
-                Serial.print("Deserialize data failed: ");
-                Serial.println(deserializeError.c_str());
+                log_e("Deserialize data failed: %s", deserializeError.c_str());
 
                 callbackData = "";
                 callbackDoc.clear();
@@ -636,7 +667,7 @@ void memberAttendance(String cardUID, PresenceOption option) {
 
     // If no data was received from the Bluetooth device within the timeout period, send a timeout message
     if (!dataReceived) {
-        Serial.println("Timeout: No data received from Bluetooth!");
+        log_w("Timeout: No data received from Bluetooth!");
 
         callbackData = "";
         callbackDoc.clear();
@@ -655,10 +686,10 @@ void memberAttendance(String cardUID, PresenceOption option) {
         String nim = doc["data"]["nim"].as<String>();
         String division = doc["data"]["divisi"].as<String>();
 
-        Serial.println("Member Id: " + memberId);
-        Serial.println("Name: " + name);
-        Serial.println("NIM: " + nim);
-        Serial.println("Division: " + division);
+        log_d("Member Id: %s", memberId.c_str());
+        log_d("Name: %s", name.c_str());
+        log_d("NIM: %s", nim.c_str());
+        log_d("Division: %s", division.c_str());
 
         HashMap<String, String> attendanceData;
         attendanceData.put("uid", cardUID);
@@ -680,10 +711,9 @@ void memberAttendance(String cardUID, PresenceOption option) {
         callbackData = "";
         callbackDoc.clear();
         if (isSuccess) {
-            Serial.println("Successfully wrote data to API Server!");
-            Serial.printf(
-                "Member with Card Id %s doing Log In attendance on %s!\n",
-                cardUID, currentDate);
+            log_i("Successfully wrote data to API Server!");
+            log_i("Member with Card Id %s doing Log In attendance on %s!",
+                  cardUID.c_str(), currentDate.c_str());
 
             snprintf(message, sizeof(message),
                      "Member with Card Id %s successfully to attend on active "
@@ -712,7 +742,7 @@ void memberAttendance(String cardUID, PresenceOption option) {
 
             showMemberData(memberId);
         } else {
-            Serial.println("Failed to write data to API Server!");
+            log_e("Failed to write data to API Server!");
 
             snprintf(message, sizeof(message),
                      "Member with Card Id %s failed to attend on active "
@@ -740,11 +770,10 @@ void memberAttendance(String cardUID, PresenceOption option) {
             display.print("Failed to Attendance!");
         }
     } else {
-        Serial.println(doc["message"].as<String>());
+        log_e("Error: %s", doc["message"].as<String>().c_str());
     }
 
     vTaskDelay(pdMS_TO_TICKS(2500));
-    Serial.println();
 }
 
 // TODO: Add loading animation in OLED LCD when marking member attendance to Database and add display message in OLED LCD
@@ -767,10 +796,10 @@ void manualAttendance() {
 
         if (btManager.hasData()) {
             String receivedData = btManager.receiveData();
-            Serial.println("Received Data: " + receivedData);
+            log_d("Received Data: %s", receivedData.c_str());
 
             if (receivedData.equalsIgnoreCase("Cancel")) {
-                Serial.println("Manual Attendance canceled via Bluetooth.");
+                log_i("Manual Attendance canceled via Bluetooth.");
                 return;
             }
 
@@ -778,8 +807,7 @@ void manualAttendance() {
                 deserializeJson(doc, receivedData);
 
             if (deserializeError != deserializeError.Ok) {
-                Serial.print("Deserialize data failed: ");
-                Serial.println(deserializeError.c_str());
+                log_e("Deserialize data failed: %s", deserializeError.c_str());
 
                 callbackData = "";
                 callbackDoc.clear();
@@ -814,9 +842,9 @@ void manualAttendance() {
         String name = doc["data"]["nama"].as<String>();
         String attendanceMode = doc["data"]["attendance_mode"].as<String>();
 
-        Serial.println("Member Id: " + memberId);
-        Serial.println("Name: " + name);
-        Serial.println("NIM: " + nim);
+        log_d("Member Id: %s", memberId.c_str());
+        log_d("Name: %s", name.c_str());
+        log_d("NIM: %s", nim.c_str());
 
         HashMap<String, String> attendanceData;
         attendanceData.put("nim", nim);
@@ -839,10 +867,9 @@ void manualAttendance() {
         callbackData = "";
         callbackDoc.clear();
         if (isSuccess) {
-            Serial.println("Successfully wrote data to API Server!");
-            Serial.printf(
-                "Member with NIM %s doing manual Log In attendance on %s!\n",
-                nim, currentDate);
+            log_i("Successfully wrote data to API Server!");
+            log_i("Member with NIM %s doing manual Log In attendance on %s!",
+                  nim.c_str(), currentDate.c_str());
 
             snprintf(message, sizeof(message),
                      "Member with NIM %s successfully to attend on active "
@@ -869,7 +896,7 @@ void manualAttendance() {
             // TODO: Add show member data on OLED LCD when manual attendance is successful
             // showMemberData(memberId);
         } else {
-            Serial.println("Failed to write data to API Server!");
+            log_e("Failed to write data to API Server!");
 
             snprintf(message, sizeof(message),
                      "Member with NIM %s failed to attend on active "
@@ -894,11 +921,10 @@ void manualAttendance() {
             display.print("Failed to Attendance!");
         }
     } else {
-        Serial.println(doc["message"].as<String>());
+        log_e("Error: %s", doc["message"].as<String>().c_str());
     }
 
     vTaskDelay(pdMS_TO_TICKS(5000));
-    Serial.println();
 }
 
 void rescanMemberCard() {
@@ -906,12 +932,11 @@ void rescanMemberCard() {
 
     // Check if a card is present and read its UID
     if (!rfid.PICC_IsNewCardPresent() || !rfid.PICC_ReadCardSerial()) {
-        Serial.println("Waiting for a card...");
+        log_i("Waiting for a card...");
         return;
     }
 
-    Serial.println();
-    Serial.println("**Card Detected!**");
+    log_i("New Card Detected! Ready to rescan member card data.");
 
     // Get the UID of the card
     String cardUID = "";
@@ -947,10 +972,10 @@ void rescanMemberCard() {
 
         if (btManager.hasData()) {
             String receivedData = btManager.receiveData();
-            Serial.println("Received Data: " + receivedData);
+            log_d("Received Data: %s", receivedData.c_str());
 
             if (receivedData.equalsIgnoreCase("Cancel")) {
-                Serial.println("Rescan card canceled via Bluetooth.");
+                log_i("Rescan card canceled via Bluetooth.");
                 return;
             }
 
@@ -958,8 +983,7 @@ void rescanMemberCard() {
                 deserializeJson(doc, receivedData);
 
             if (deserializeError != deserializeError.Ok) {
-                Serial.print("Deserialize data failed: ");
-                Serial.println(deserializeError.c_str());
+                log_e("Deserialize data failed: %s", deserializeError.c_str());
 
                 callbackData = "";
                 callbackDoc.clear();
@@ -983,7 +1007,7 @@ void rescanMemberCard() {
 
     // If no data was received from the Bluetooth device within the timeout period, send a timeout message
     if (!dataReceived) {
-        Serial.println("Timeout: No data received from Bluetooth!");
+        log_w("Timeout: No data received from Bluetooth!");
 
         callbackData = "";
         callbackDoc.clear();
@@ -997,7 +1021,7 @@ void rescanMemberCard() {
 
     String status = doc["status"].as<String>();
     if (status == "CARD_EQUALS") {
-        Serial.println("The new card UID is the same as the old card UID!");
+        log_w("The new card UID is the same as the old card UID!");
         return;
     }
 
@@ -1005,9 +1029,9 @@ void rescanMemberCard() {
     String memberId = doc["member_id"].as<String>();
     String oldCardUID = doc["old_card_uid"].as<String>();
 
-    Serial.println("Member ID: " + memberId);
-    Serial.println("Old Card UID: " + oldCardUID);
-    Serial.println("New Card UID: " + cardUID);
+    log_d("Member ID: %s", memberId.c_str());
+    log_d("Old Card UID: %s", oldCardUID.c_str());
+    log_d("New Card UID: %s", cardUID.c_str());
 
     cardData.put("uid", cardUID);
 
@@ -1018,7 +1042,7 @@ void rescanMemberCard() {
      * The response from the API is processed to determine if the operation
      * was successful or not, and appropriate messages are sent back via Bluetooth.
      */
-    Serial.println("Write data to database...");
+    log_i("Write data to database...");
 
     char message[128];
     callbackData = "";
@@ -1035,7 +1059,7 @@ void rescanMemberCard() {
     }
 
     if (isSuccess) {
-        Serial.println("Successfully updated data to API database!");
+        log_i("Successfully updated data to API database!");
 
         snprintf(message, sizeof(message),
                  "Successfully updated member with New Card Id %s!",
@@ -1050,7 +1074,7 @@ void rescanMemberCard() {
         data["newCardId"] = cardUID;
         data["oldCardId"] = oldCardUID;
     } else {
-        Serial.println("Failed to update data in API database!");
+        log_e("Failed to update data in API database!");
 
         snprintf(message, sizeof(message),
                  "Failed to update member with New Card Id %s!",
@@ -1086,7 +1110,7 @@ String *getCardUID() {
         return nullptr;
 
     Serial.println();
-    Serial.println("**Card Detected!**");
+    log_i("Card Detected! Ready to read UID.");
 
     display.setTextColor(TFT_BLACK);
     display.setCursor((display.width() - 180) / 2,
@@ -1223,20 +1247,26 @@ void TaskLoadingBar(void *pvParameters) {
 void TaskSIMQuotaChecker(void *pvParameters) {
     (void)pvParameters;
 
+    // Wait for 1 second before starting the quota check
+    vTaskDelay(pdMS_TO_TICKS(1000));
+
     for (;;) {
         String quotaReply = "";
         bool quotaSuccess = false;
+
+        log_i();
+        log_i("Checking SIM card quota via SMS...");
 
         if (modemMutex != NULL &&
             xSemaphoreTake(modemMutex, pdMS_TO_TICKS(15000)) == pdTRUE) {
             quotaSuccess = modemManager.checkQuota("363", "USAGE", quotaReply);
             xSemaphoreGive(modemMutex);
         } else {
-            Serial.println("[Quota] Modem busy, will retry next cycle.");
+            log_w("[Quota] Modem busy, will retry next cycle.");
         }
 
         if (quotaSuccess && quotaReply.length() > 0) {
-            Serial.println("Quota details received:");
+            log_d("Quota details received:");
 
             ArrayList<String> quotaDetails = splitString(quotaReply, ' ');
 
@@ -1258,9 +1288,8 @@ void TaskSIMQuotaChecker(void *pvParameters) {
 
                 String simQuotaLeft = quotaLeft + " " + quotaPrefix;
 
-                Serial.println("Expired Date & Time: " + expiredDateTime);
-                Serial.println("SIM Quota Left: " + simQuotaLeft);
-                Serial.println();
+                log_d("Expired Date & Time: %s", expiredDateTime.c_str());
+                log_d("SIM Quota Left: %s", simQuotaLeft.c_str());
 
                 String callbackData;
                 JsonDocument callbackDoc;
@@ -1273,13 +1302,16 @@ void TaskSIMQuotaChecker(void *pvParameters) {
                 serializeJson(callbackDoc, callbackData);
                 btManager.systemSendData(callbackData);
             } else {
-                Serial.printf(
+                log_w(
                     "[Quota] Unexpected SMS format (only %d words). Raw: %s\n",
                     quotaDetails.size(), quotaReply.c_str());
             }
         } else {
-            Serial.println("Could not retrieve quota details via SMS.");
+            log_w("Could not retrieve quota details via SMS.");
         }
+
+        log_i("Next quota check in 10 minutes...");
+        log_i();
 
         vTaskDelay(pdMS_TO_TICKS(600000UL));
     }
@@ -1299,9 +1331,6 @@ void TaskMain(void *pvParameters) {
 
     esp_task_wdt_add(NULL);
 
-    // Show the menu list once on the Serial Monitor
-    showMenu();
-
     for (;;) {
         esp_task_wdt_reset();
 
@@ -1313,14 +1342,10 @@ void TaskMain(void *pvParameters) {
 
         String receivedData = btManager.receiveData();
         if (receivedData != "" && menuOption == MenuOption::MAIN_MENU) {
-#if DEBUG_MODE
-            Serial.println(receivedData);
-#endif
-
             int options = receivedData.toInt();
             switch (options) {
             case 1:
-                Serial.println("Opening register member data...");
+                log_i("Opening register member data...");
                 menuOption = MenuOption::REGISTER;
 
                 if (registerTaskHandler != NULL) {
@@ -1340,7 +1365,7 @@ void TaskMain(void *pvParameters) {
                 showMenu();
                 break;
             case 2:
-                Serial.println("Opening attendance member data...");
+                log_i("Opening attendance member data...");
                 menuOption = MenuOption::ATTENDANCE;
 
                 if (attendanceTaskHandler != NULL) {
@@ -1360,7 +1385,7 @@ void TaskMain(void *pvParameters) {
                 showMenu();
                 break;
             case 3:
-                Serial.println("Opening rescan member card...");
+                log_i("Opening rescan member card...");
                 menuOption = MenuOption::RESCAN_CARD;
 
                 if (rescanCardTaskHandler != NULL) {
@@ -1380,7 +1405,7 @@ void TaskMain(void *pvParameters) {
                 showMenu();
                 break;
             default:
-                Serial.println("Invalid menu option!");
+                log_w("Invalid menu option!");
             }
         }
         vTaskDelay(pdMS_TO_TICKS(500));
@@ -1403,7 +1428,9 @@ void TaskRegister(void *pvParameters) {
                          portMAX_DELAY); // Wait for notification to start
         esp_task_wdt_add(NULL);
 
-        Serial.println("[Register Task] Active");
+        log_i("[Register Task] Active");
+
+        bool promptDrawn = false;
 
         while (menuOption == MenuOption::REGISTER) {
             esp_task_wdt_reset();
@@ -1411,8 +1438,7 @@ void TaskRegister(void *pvParameters) {
             if (btManager.hasData()) {
                 String receivedData = btManager.receiveData();
                 if (receivedData.equalsIgnoreCase("Cancel")) {
-                    Serial.println(
-                        "Registration canceled. Returning to main menu...");
+                    log_i("Registration canceled. Returning to main menu...");
                     break;
                 }
             }
@@ -1447,7 +1473,7 @@ void TaskAttendance(void *pvParameters) {
 
         esp_task_wdt_add(NULL);
 
-        Serial.println("[Attendance Task] Active");
+        log_i("[Attendance Task] Active");
         showAttendanceOptions();
 
         bool promptDrawn = false;
@@ -1459,14 +1485,14 @@ void TaskAttendance(void *pvParameters) {
                 String receivedData = btManager.receiveData();
                 if (receivedData.equalsIgnoreCase("Cancel")) {
                     if (presenceOption != PresenceOption::NONE) {
-                        Serial.println("Attendance canceled. Returning to "
-                                       "attendance menu...");
+                        log_i("Attendance canceled. Returning to "
+                              "attendance menu...");
 
                         presenceOption = PresenceOption::NONE;
                         showAttendanceOptions();
                     } else {
-                        Serial.println("Attendance canceled. Returning to "
-                                       "main menu...");
+                        log_i("Attendance canceled. Returning to "
+                              "main menu...");
                         break;
                     }
                 }
@@ -1474,19 +1500,19 @@ void TaskAttendance(void *pvParameters) {
                 int option = receivedData.toInt();
                 switch (option) {
                 case 1:
-                    Serial.println("Presence member as Participant...");
+                    log_i("Presence member as Participant...");
                     presenceOption = PresenceOption::PARTICIPANT;
                     break;
                 case 2:
-                    Serial.println("Presence member as Committee...");
+                    log_i("Presence member as Committee...");
                     presenceOption = PresenceOption::COMMITTEE;
                     break;
                 case 3:
-                    Serial.println("Presence member as BPHI...");
+                    log_i("Presence member as BPHI...");
                     presenceOption = PresenceOption::BPHI;
                     break;
                 case 4:
-                    Serial.println("Manual attendance member...");
+                    log_i("Manual attendance member...");
                     presenceOption = PresenceOption::MANUAL;
                     break;
                 }
@@ -1494,8 +1520,7 @@ void TaskAttendance(void *pvParameters) {
             }
 
             if (presenceOption == PresenceOption::MANUAL) {
-                Serial.println(
-                    "Write member data manually to force it to attend!");
+                log_i("Write member data manually to force it to attend!");
 
                 display.fillScreen(TFT_BLACK);
                 display.pushImage(90, 20, idCardIconWidth, idCardIconHeight,
@@ -1516,8 +1541,7 @@ void TaskAttendance(void *pvParameters) {
                     uid = nullptr;
                     promptDrawn = false;
                 } else if (!promptDrawn) {
-                    Serial.println(
-                        "Please put member id card into RFID Reader...");
+                    log_i("Please put member id card into RFID Reader...");
 
                     display.fillScreen(TFT_BLACK);
                     display.pushImage(90, 20, idCardIconWidth, idCardIconHeight,
@@ -1549,7 +1573,7 @@ void TaskRescanMemberCard(void *pvParameters) {
                          portMAX_DELAY); // Wait for notification to start
         esp_task_wdt_add(NULL);
 
-        Serial.println("[Rescan Card Task] Active");
+        log_i("[Rescan Card Task] Active");
 
         while (menuOption == MenuOption::RESCAN_CARD) {
             esp_task_wdt_reset();
@@ -1557,8 +1581,7 @@ void TaskRescanMemberCard(void *pvParameters) {
             if (btManager.hasData()) {
                 String receivedData = btManager.receiveData();
                 if (receivedData.equalsIgnoreCase("Cancel")) {
-                    Serial.println(
-                        "Rescan card canceled. Returning to main menu...");
+                    log_i("Rescan card canceled. Returning to main menu...");
                     break;
                 }
             }
