@@ -471,8 +471,8 @@ void registerMember(String cardUID) {
     btManager.sendData(callbackData);
     // ====================================================
 
-    vTaskDelay(pdMS_TO_TICKS(500));
     log_i("Registration process completed.");
+    vTaskDelay(pdMS_TO_TICKS(500));
 }
 
 /**
@@ -730,7 +730,6 @@ void memberAttendance(String cardUID, PresenceOption option) {
     vTaskDelay(pdMS_TO_TICKS(2500));
 }
 
-// TODO: Add loading animation in OLED LCD when marking member attendance to Database and add display message in OLED LCD
 /**
  * @brief Manually mark attendance for a member.
  * This function allows the user to manually enter a member's name
@@ -878,6 +877,7 @@ void manualAttendance() {
         log_e("Error: %s", doc["message"].as<String>().c_str());
     }
 
+    log_i("Manual attendance process completed.");
     vTaskDelay(pdMS_TO_TICKS(5000));
 }
 
@@ -954,6 +954,8 @@ void rescanMemberCard() {
             dataReceived = true;
             break;
         }
+
+        log_i("Re-scan member card process completed.");
         vTaskDelay(pdMS_TO_TICKS(
             100)); // Wait for 100 milliseconds before checking again
     }
@@ -1255,7 +1257,7 @@ void TaskMain(void *pvParameters) {
             int options = receivedData.toInt();
             switch (options) {
             case 1:
-                log_i("Opening register member data...");
+                log_i("Opening member register page...");
                 menuOption = MenuOption::REGISTER;
 
                 if (registerTaskHandler != NULL) {
@@ -1273,7 +1275,7 @@ void TaskMain(void *pvParameters) {
                 esp_task_wdt_reset();
                 break;
             case 2:
-                log_i("Opening attendance member data...");
+                log_i("Opening member attendance page...");
                 menuOption = MenuOption::ATTENDANCE;
 
                 if (attendanceTaskHandler != NULL) {
@@ -1291,7 +1293,7 @@ void TaskMain(void *pvParameters) {
                 esp_task_wdt_reset();
                 break;
             case 3:
-                log_i("Opening rescan member card...");
+                log_i("Opening rescan member card page...");
                 menuOption = MenuOption::RESCAN_CARD;
 
                 if (rescanCardTaskHandler != NULL) {
@@ -1449,13 +1451,18 @@ void TaskAttendance(void *pvParameters) {
             }
 
             if (presenceOption == PresenceOption::MANUAL) {
-                log_i("Write member data manually to force it to attend!");
+                if (!promptDrawn) {
+                    log_i("Waiting for manual attendance data...");
 
-                display.fillScreen(TFT_BLACK);
-                display.pushImage(90, 20, idCardIconWidth, idCardIconHeight,
-                                  idCardIcon);
-                display.setCursor(10, (display.height() + 130) / 2);
-                display.print("Write member NIM to attend!");
+                    display.fillScreen(TFT_BLACK);
+                    display.pushImage(90, 20, idCardIconWidth, idCardIconHeight,
+                                      idCardIcon);
+                    display.setCursor((display.width() - 180) / 2,
+                                      (display.height() + 130) / 2);
+                    display.print("Manual Attendance!");
+
+                    promptDrawn = true;
+                }
 
                 manualAttendance();
             } else if (presenceOption != PresenceOption::NONE) {
