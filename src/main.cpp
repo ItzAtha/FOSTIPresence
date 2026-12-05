@@ -559,29 +559,6 @@ void showMemberData(String memberUID, bool showOnLED = true) {
     }
 }
 
-/**
- * @brief Show the attendance menu.
- * This function displays the attendance options
- * on the Serial Monitor. It provides options for the user to mark attendance
- * as a participant, committee, BPHI, or manually mark attendance.
- */
-void showAttendanceMenu() {
-    Serial.println();
-    Serial.println("=========] Attendance Options [=========");
-    Serial.println("Press 1: As a Participant");
-    Serial.println("Press 2: As a Committee");
-    Serial.println("Press 3: As a BPHI");
-    Serial.println("Press 4: Manual Attendance");
-    Serial.println("========================================");
-    Serial.println();
-
-    display.fillScreen(TFT_BLACK);
-    display.setCursor(40, 60);
-    display.print("See Presence Manager");
-    display.setCursor(40, 90);
-    display.print("app for Menu Selection!");
-}
-
 // TODO: Add loading animation in OLED LCD when marking member attendance to
 // PostmanAPI Server
 /**
@@ -1115,50 +1092,6 @@ String *getCardUID() {
 }
 
 /**
- * @brief Show the main menu.
- * This function displays the main menu options
- * on the Serial Monitor. It provides options for the user to
- * register member data, mark attendance, or access the event menu.
- */
-void showMenu() {
-    Serial.println();
-    Serial.println("============] Menu Options [============");
-    Serial.println("Press 1: Register member data");
-    Serial.println("Press 2: Member attendance");
-    Serial.println("========================================");
-    Serial.println();
-
-    display.fillScreen(TFT_BLACK);
-    display.setCursor(40, 60);
-    display.print("See Presence Manager");
-    display.setCursor(40, 90);
-    display.print("app for Menu Selection!");
-}
-
-/**
- * @brief Show the attendance options.
- * This function displays the attendance options
- * on the Serial Monitor. It provides options for
- * the user to attendance on active event.
- */
-void showAttendanceOptions() {
-    Serial.println();
-    Serial.println("=========] Attendance Options [=========");
-    Serial.println("Press 1: Attendance as Participant");
-    Serial.println("Press 2: Attendance as Committee");
-    Serial.println("Press 3: Attendance as BPHI");
-    Serial.println("Press 4: Manual Attendance");
-    Serial.println("========================================");
-    Serial.println();
-
-    display.fillScreen(TFT_BLACK);
-    display.setCursor(40, 60);
-    display.print("See Presence Manager");
-    display.setCursor(40, 90);
-    display.print("app for Menu Selection!");
-}
-
-/**
  * @brief Main loop function.
  * The loop function is empty because using FreeRTOS tasks
  * to handle the main functionality of the program.
@@ -1338,8 +1271,6 @@ void TaskMain(void *pvParameters) {
 
                 esp_task_wdt_add(NULL);
                 esp_task_wdt_reset();
-
-                showMenu();
                 break;
             case 2:
                 log_i("Opening attendance member data...");
@@ -1358,8 +1289,6 @@ void TaskMain(void *pvParameters) {
 
                 esp_task_wdt_add(NULL);
                 esp_task_wdt_reset();
-
-                showMenu();
                 break;
             case 3:
                 log_i("Opening rescan member card...");
@@ -1378,8 +1307,6 @@ void TaskMain(void *pvParameters) {
 
                 esp_task_wdt_add(NULL);
                 esp_task_wdt_reset();
-
-                showMenu();
                 break;
             default:
                 log_w("Invalid menu option!");
@@ -1405,6 +1332,7 @@ void TaskRegister(void *pvParameters) {
                          portMAX_DELAY); // Wait for notification to start
         esp_task_wdt_add(NULL);
 
+        log_i();
         log_i("[Register Task] Active");
 
         bool promptDrawn = false;
@@ -1415,7 +1343,7 @@ void TaskRegister(void *pvParameters) {
             if (btManager.hasData()) {
                 String receivedData = btManager.receiveData();
                 if (receivedData.equalsIgnoreCase("Cancel")) {
-                    log_i("Registration canceled. Returning to main menu...");
+                    log_i("Returning to main menu...");
                     break;
                 }
             }
@@ -1426,7 +1354,7 @@ void TaskRegister(void *pvParameters) {
             if (uid != nullptr) {
                 log_i(
                     "Member Card Detected! Ready to register new member data.");
-                    
+
                 String cardUID = *uid;
                 registerMember(cardUID);
 
@@ -1434,7 +1362,7 @@ void TaskRegister(void *pvParameters) {
                 uid = nullptr;
                 promptDrawn = false;
             } else if (!promptDrawn) {
-                log_i("Please put member id card into RFID Reader...");
+                log_i("Waiting for Member ID card...");
 
                 display.fillScreen(TFT_BLACK);
                 display.pushImage(90, 20, idCardIconWidth, idCardIconHeight,
@@ -1454,6 +1382,7 @@ void TaskRegister(void *pvParameters) {
         if (mainTaskHandler != NULL) {
             xTaskNotifyGive(mainTaskHandler);
         }
+        log_i();
     }
 }
 
@@ -1474,8 +1403,8 @@ void TaskAttendance(void *pvParameters) {
 
         esp_task_wdt_add(NULL);
 
+        log_i();
         log_i("[Attendance Task] Active");
-        showAttendanceOptions();
 
         bool promptDrawn = false;
 
@@ -1486,13 +1415,12 @@ void TaskAttendance(void *pvParameters) {
                 String receivedData = btManager.receiveData();
                 if (receivedData.equalsIgnoreCase("Cancel")) {
                     if (presenceOption != PresenceOption::NONE) {
-                        log_i("Attendance canceled. Returning to "
-                              "attendance menu...");
+                        log_i("Returning to "
+                              "attendance selection mode menu...");
 
                         presenceOption = PresenceOption::NONE;
-                        showAttendanceOptions();
                     } else {
-                        log_i("Attendance canceled. Returning to "
+                        log_i("Returning to "
                               "main menu...");
                         break;
                     }
@@ -1535,14 +1463,16 @@ void TaskAttendance(void *pvParameters) {
 
                 // Check if the member UID card is valid
                 if (uid != nullptr) {
-                    String memberUID = *uid;
-                    memberAttendance(memberUID, presenceOption);
+                    log_i("Member Card Detected! Ready to attend member.");
+
+                    String cardUID = *uid;
+                    memberAttendance(cardUID, presenceOption);
 
                     delete uid;
                     uid = nullptr;
                     promptDrawn = false;
                 } else if (!promptDrawn) {
-                    log_i("Please put member id card into RFID Reader...");
+                    log_i("Waiting for Member ID card...");
 
                     display.fillScreen(TFT_BLACK);
                     display.pushImage(90, 20, idCardIconWidth, idCardIconHeight,
@@ -1563,6 +1493,7 @@ void TaskAttendance(void *pvParameters) {
         if (mainTaskHandler != NULL) {
             xTaskNotifyGive(mainTaskHandler);
         }
+        log_i();
     }
 }
 
@@ -1574,6 +1505,7 @@ void TaskRescanMemberCard(void *pvParameters) {
                          portMAX_DELAY); // Wait for notification to start
         esp_task_wdt_add(NULL);
 
+        log_i();
         log_i("[Rescan Card Task] Active");
 
         while (menuOption == MenuOption::RESCAN_CARD) {
@@ -1582,7 +1514,7 @@ void TaskRescanMemberCard(void *pvParameters) {
             if (btManager.hasData()) {
                 String receivedData = btManager.receiveData();
                 if (receivedData.equalsIgnoreCase("Cancel")) {
-                    log_i("Rescan card canceled. Returning to main menu...");
+                    log_i("Returning to main menu...");
                     break;
                 }
             }
@@ -1597,5 +1529,6 @@ void TaskRescanMemberCard(void *pvParameters) {
         if (mainTaskHandler != NULL) {
             xTaskNotifyGive(mainTaskHandler);
         }
+        log_i();
     }
 }
