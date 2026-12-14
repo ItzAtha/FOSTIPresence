@@ -3,6 +3,7 @@
 [![PlatformIO](https://img.shields.io/badge/PlatformIO-ESP32-orange?style=flat-square&logo=platformio)](https://platformio.org/)
 [![C++](https://img.shields.io/badge/Language-C%2B%2B-00599C?style=flat-square&logo=c%2B%2B)](https://isocpp.org/)
 [![License](https://img.shields.io/badge/License-GPLv3-green?style=flat-square)](LICENSE)
+[![Architecture diagram](https://gitdiagram.com/diagram-badge.svg)](https://gitdiagram.com/itzatha/fostipresence?utm_source=readme&utm_medium=badge)
 
 **FOSTIPresence** is an **ESP32 (PlatformIO)** firmware for FOSTI's smart attendance hardware device. It handles ID card scanning, renders graphical interfaces on an OLED display, communicates with the mobile application via **Bluetooth Low Energy (BLE)**, and synchronizes data through a cellular modem module.
 
@@ -58,6 +59,10 @@ This project is part of the FOSTI attendance system _polyrepo_ architecture:
   - `ModemManager`: Manages cellular modem initialization and network communication.
   - `DatabaseManager`: Manages data storage, lookups, and synchronization.
   - `Collections`: Lightweight custom data structure implementations (`ArrayList`, `HashMap`, `TypeTraits`) for ESP32 memory efficiency.
+
+### Architecture Diagram
+
+[![Architecture diagram of itzatha/fostipresence](https://gitdiagram.com/itzatha/fostipresence/diagram.png)](https://gitdiagram.com/itzatha/fostipresence?utm_source=readme&utm_medium=picture)
 
 ---
 

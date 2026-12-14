@@ -3,6 +3,7 @@
 [![PlatformIO](https://img.shields.io/badge/PlatformIO-ESP32-orange?style=flat-square&logo=platformio)](https://platformio.org/)
 [![C++](https://img.shields.io/badge/Language-C%2B%2B-00599C?style=flat-square&logo=c%2B%2B)](https://isocpp.org/)
 [![License](https://img.shields.io/badge/License-GPLv3-green?style=flat-square)](LICENSE)
+[![Architecture diagram](https://gitdiagram.com/diagram-badge.svg)](https://gitdiagram.com/itzatha/fostipresence?utm_source=readme&utm_medium=badge)
 
 **FOSTIPresence** adalah _firmware_ berbasis **ESP32 (PlatformIO)** untuk perangkat keras presensi pintar organisasi FOSTI. Perangkat ini menangani pembacaan kartu identitas (_ID Card_), menampilkan antarmuka grafis pada layar, berkomunikasi dengan aplikasi mobile melalui **Bluetooth Low Energy (BLE)**, serta menyinkronkan data melalui modul modem seluler.
 
@@ -58,6 +59,10 @@ Proyek ini merupakan bagian dari arsitektur _polyrepo_ sistem presensi FOSTI:
   - `ModemManager`: Pengelola inisialisasi dan komunikasi jaringan modem seluler.
   - `DatabaseManager`: Pengelola penyimpanan, pencarian, dan sinkronisasi data.
   - `Collections`: Implementasi struktur data ringan (`ArrayList`, `HashMap`, `TypeTraits`) untuk efisiensi memori ESP32.
+
+### Diagram Arsitektur
+
+[![Architecture diagram of itzatha/fostipresence](https://gitdiagram.com/itzatha/fostipresence/diagram.png)](https://gitdiagram.com/itzatha/fostipresence?utm_source=readme&utm_medium=picture)
 
 ---
 
